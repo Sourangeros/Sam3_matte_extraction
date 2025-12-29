@@ -1,395 +1,286 @@
-# SAM 3: Segment Anything with Concepts
+# SAM3 Alpha Matte Extraction
 
-Meta Superintelligence Labs
+This project implements alpha matte extraction from videos using Meta's Segment Anything Model 3 (SAM3). It includes both a command-line script and a Gradio web interface for easy video processing.
 
-[Nicolas Carion](https://www.nicolascarion.com/)\*,
-[Laura Gustafson](https://scholar.google.com/citations?user=c8IpF9gAAAAJ&hl=en)\*,
-[Yuan-Ting Hu](https://scholar.google.com/citations?user=E8DVVYQAAAAJ&hl=en)\*,
-[Shoubhik Debnath](https://scholar.google.com/citations?user=fb6FOfsAAAAJ&hl=en)\*,
-[Ronghang Hu](https://ronghanghu.com/)\*,
-[Didac Suris](https://www.didacsuris.com/)\*,
-[Chaitanya Ryali](https://scholar.google.com/citations?user=4LWx24UAAAAJ&hl=en)\*,
-[Kalyan Vasudev Alwala](https://scholar.google.co.in/citations?user=m34oaWEAAAAJ&hl=en)\*,
-[Haitham Khedr](https://hkhedr.com/)\*, Andrew Huang,
-[Jie Lei](https://jayleicn.github.io/),
-[Tengyu Ma](https://scholar.google.com/citations?user=VeTSl0wAAAAJ&hl=en),
-[Baishan Guo](https://scholar.google.com/citations?user=BC5wDu8AAAAJ&hl=en),
-Arpit Kalla, [Markus Marks](https://damaggu.github.io/),
-[Joseph Greer](https://scholar.google.com/citations?user=guL96CkAAAAJ&hl=en),
-Meng Wang, [Peize Sun](https://peizesun.github.io/),
-[Roman Rädle](https://scholar.google.com/citations?user=Tpt57v0AAAAJ&hl=en),
-[Triantafyllos Afouras](https://www.robots.ox.ac.uk/~afourast/),
-[Effrosyni Mavroudi](https://scholar.google.com/citations?user=vYRzGGEAAAAJ&hl=en),
-[Katherine Xu](https://k8xu.github.io/)°,
-[Tsung-Han Wu](https://patrickthwu.com/)°,
-[Yu Zhou](https://yu-bryan-zhou.github.io/)°,
-[Liliane Momeni](https://scholar.google.com/citations?user=Lb-KgVYAAAAJ&hl=en)°,
-[Rishi Hazra](https://rishihazra.github.io/)°,
-[Shuangrui Ding](https://mark12ding.github.io/)°,
-[Sagar Vaze](https://sgvaze.github.io/)°,
-[Francois Porcher](https://scholar.google.com/citations?user=LgHZ8hUAAAAJ&hl=en)°,
-[Feng Li](https://fengli-ust.github.io/)°,
-[Siyuan Li](https://siyuanliii.github.io/)°,
-[Aishwarya Kamath](https://ashkamath.github.io/)°,
-[Ho Kei Cheng](https://hkchengrex.com/)°,
-[Piotr Dollar](https://pdollar.github.io/)†,
-[Nikhila Ravi](https://nikhilaravi.com/)†,
-[Kate Saenko](https://ai.bu.edu/ksaenko.html)†,
-[Pengchuan Zhang](https://pzzhang.github.io/pzzhang/)†,
-[Christoph Feichtenhofer](https://feichtenhofer.github.io/)†
+## Overview
 
-\* core contributor, ° intern, † project lead, order is random within groups
+The implementation extracts alpha mattes (segmentation masks) from video frames using text prompts. For example, you can segment "goat", "person", "car", or any other object described in natural language.
 
-[[`Paper`](https://ai.meta.com/research/publications/sam-3-segment-anything-with-concepts/)]
-[[`Project`](https://ai.meta.com/sam3)]
-[[`Demo`](https://segment-anything.com/)]
-[[`Blog`](https://ai.meta.com/blog/segment-anything-model-3/)]
-[[`BibTeX`](#citing-sam-3)]
+## Implementation Steps
 
-![SAM 3 architecture](assets/model_diagram.png?raw=true) SAM 3 is a unified foundation model for promptable segmentation in images and videos. It can detect, segment, and track objects using text or visual prompts such as points, boxes, and masks. Compared to its predecessor [SAM 2](https://github.com/facebookresearch/sam2), SAM 3 introduces the ability to exhaustively segment all instances of an open-vocabulary concept specified by a short text phrase or exemplars. Unlike prior work, SAM 3 can handle a vastly larger set of open-vocabulary prompts. It achieves 75-80% of human performance on our new [SA-CO benchmark](https://github.com/facebookresearch/sam3?tab=readme-ov-file#sa-co-dataset) which contains 270K unique concepts, over 50 times more than existing benchmarks.
+### Step 1: Install Dependencies
 
-This breakthrough is driven by an innovative data engine that has automatically annotated over 4 million unique concepts, creating the largest high-quality open-vocabulary segmentation dataset to date. In addition, SAM 3 introduces a new model architecture featuring a presence token that improves discrimination between closely related text prompts (e.g., “a player in white” vs. “a player in red”), as well as a decoupled detector–tracker design that minimizes task interference and scales efficiently with data.
-
-<p align="center">
-  <img src="assets/dog.gif" width=380 />
-  <img src="assets/player.gif" width=380 />
-</p>
-
-## Installation
-
-### Prerequisites
-
-- Python 3.12 or higher
-- PyTorch 2.7 or higher
-- CUDA-compatible GPU with CUDA 12.6 or higher
-
-1. **Create a new Conda environment:**
+First, install the required Python packages:
 
 ```bash
-conda create -n sam3 python=3.12
-conda deactivate
-conda activate sam3
+# Install PyTorch (adjust CUDA version as needed)
+pip install "torch>=2.2" torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+
+# Install SAM3 from GitHub
+pip install git+https://github.com/facebookresearch/sam3.git
+
+# Install additional dependencies
+pip install opencv-python pillow gradio einops decord pycocotools psutil
 ```
 
-2. **Install PyTorch with CUDA support:**
+**Note**: During implementation, we encountered and fixed several missing dependencies:
+- `einops` - Required for SAM3 transformer operations
+- `decord` - Required for video loading in training modules
+- `pycocotools` - Required for COCO dataset utilities
+- `psutil` - Required for multi-GPU video processing
+
+### Step 2: Download SAM3 Checkpoint
+
+The SAM3 model requires a checkpoint file from Hugging Face. You have two options:
+
+#### Option A: Manual Download
+
+1. Visit https://huggingface.co/facebook/sam3
+2. Accept the terms and conditions (gated repository)
+3. Download `sam3.pt` (approximately 3.45 GB)
+4. Save it to `/mnt/sfs/sourang/Sam3/checkpoints/sam3.pt` (or update the path in scripts)
+
+#### Option B: Automatic Download (if authenticated)
+
+If you're authenticated with Hugging Face (`huggingface-cli login`), you can use:
 
 ```bash
-pip install torch==2.7.0 torchvision torchaudio --index-url https://download.pytorch.org/whl/cu126
+python download_checkpoint.py
 ```
 
-3. **Clone the repository and install the package:**
+Or the scripts will automatically download if `CHECKPOINT_PATH` is set to `None` and you're authenticated.
+
+### Step 3: Project Structure
+
+The project consists of three main files:
+
+1. **`extract_alpha_mattes.py`** - Command-line script for batch processing
+2. **`gradio_app.py`** - Web interface for interactive video processing
+3. **`download_checkpoint.py`** - Helper script for downloading checkpoints
+
+### Step 4: Command-Line Usage
+
+#### Basic Usage
 
 ```bash
-git clone https://github.com/facebookresearch/sam3.git
-cd sam3
-pip install -e .
+cd /mnt/sfs/sourang/Sam3/sam3
+python extract_alpha_mattes.py
 ```
 
-4. **Install additional dependencies for example notebooks or development:**
+The script processes videos frame-by-frame:
+- Loads the SAM3 model
+- Processes each frame with the text prompt
+- Extracts alpha mattes (union of all detected instances)
+- Saves alpha mattes as grayscale PNG files
 
-```bash
-# For running example notebooks
-pip install -e ".[notebooks]"
+#### Configuration
 
-# For development
-pip install -e ".[train,dev]"
-```
-
-## Getting Started
-
-⚠️ Before using SAM 3, please request access to the checkpoints on the SAM 3
-Hugging Face [repo](https://huggingface.co/facebook/sam3). Once accepted, you
-need to be authenticated to download the checkpoints. You can do this by running
-the following [steps](https://huggingface.co/docs/huggingface_hub/en/quick-start#authentication)
-(e.g. `hf auth login` after generating an access token.)
-
-### Basic Usage
+Edit the configuration section in `extract_alpha_mattes.py`:
 
 ```python
-import torch
-#################################### For Image ####################################
-from PIL import Image
-from sam3.model_builder import build_sam3_image_model
-from sam3.model.sam3_image_processor import Sam3Processor
-# Load the model
-model = build_sam3_image_model()
-processor = Sam3Processor(model)
-# Load an image
-image = Image.open("<YOUR_IMAGE_PATH.jpg>")
-inference_state = processor.set_image(image)
-# Prompt the model with text
-output = processor.set_text_prompt(state=inference_state, prompt="<YOUR_TEXT_PROMPT>")
-
-# Get the masks, bounding boxes, and scores
-masks, boxes, scores = output["masks"], output["boxes"], output["scores"]
-
-#################################### For Video ####################################
-
-from sam3.model_builder import build_sam3_video_predictor
-
-video_predictor = build_sam3_video_predictor()
-video_path = "<YOUR_VIDEO_PATH>" # a JPEG folder or an MP4 video file
-# Start a session
-response = video_predictor.handle_request(
-    request=dict(
-        type="start_session",
-        resource_path=video_path,
-    )
-)
-response = video_predictor.handle_request(
-    request=dict(
-        type="add_prompt",
-        session_id=response["session_id"],
-        frame_index=0, # Arbitrary frame index
-        text="<YOUR_TEXT_PROMPT>",
-    )
-)
-output = response["outputs"]
+VIDEO_PATH = "/mnt/sfs/sourang/Sam3/sam3/sam3/assets/goat.mp4"
+CHECKPOINT_PATH = "/mnt/sfs/sourang/Sam3/checkpoints/sam3.pt"
+OUTPUT_DIR = "/mnt/sfs/sourang/Sam3/goat_alpha_mattes"
+TEXT_PROMPT = "goat"  # Change to your target object
 ```
 
-## Examples
+#### Key Implementation Details
 
-The `examples` directory contains notebooks demonstrating how to use SAM3 with
-various types of prompts:
+**Model Loading**:
+- Automatically handles checkpoint validation
+- Falls back to Hugging Face download if checkpoint is missing/corrupted
+- Provides clear error messages for authentication issues
 
-- [`sam3_image_predictor_example.ipynb`](examples/sam3_image_predictor_example.ipynb)
-  : Demonstrates how to prompt SAM 3 with text and visual box prompts on images.
-- [`sam3_video_predictor_example.ipynb`](examples/sam3_video_predictor_example.ipynb)
-  : Demonstrates how to prompt SAM 3 with text prompts on videos, and doing
-  further interactive refinements with points.
-- [`sam3_image_batched_inference.ipynb`](examples/sam3_image_batched_inference.ipynb)
-  : Demonstrates how to run batched inference with SAM 3 on images.
-- [`sam3_agent.ipynb`](examples/sam3_agent.ipynb): Demonsterates the use of SAM
-  3 Agent to segment complex text prompt on images.
-- [`saco_gold_silver_vis_example.ipynb`](examples/saco_gold_silver_vis_example.ipynb)
-  : Shows a few examples from SA-Co image evaluation set.
-- [`saco_veval_vis_example.ipynb`](examples/saco_veval_vis_example.ipynb) :
-  Shows a few examples from SA-Co video evaluation set.
+**Alpha Matte Extraction**:
+- Converts SAM3 boolean masks to 8-bit alpha mattes (0-255)
+- Takes union across all detected instances
+- Handles edge cases (empty masks, different tensor dimensions)
 
-There are additional notebooks in the examples directory that demonstrate how to
-use SAM 3 for interactive instance segmentation in images and videos (SAM 1/2
-tasks), or as a tool for an MLLM, and how to run evaluations on the SA-Co
-dataset.
+**Video Processing**:
+- Frame-by-frame processing using OpenCV
+- Progress tracking
+- Error handling for corrupted videos
 
-To run the Jupyter notebook examples:
+### Step 5: Gradio Web Interface
+
+#### Launch the Interface
 
 ```bash
-# Make sure you have the notebooks dependencies installed
-pip install -e ".[notebooks]"
-
-# Start Jupyter notebook
-jupyter notebook examples/sam3_image_predictor_example.ipynb
+cd /mnt/sfs/sourang/Sam3/sam3
+python gradio_app.py
 ```
 
-## Model
+The app will start on `http://0.0.0.0:7861` (or next available port).
 
-SAM 3 consists of a detector and a tracker that share a vision encoder. It has 848M parameters. The
-detector is a DETR-based model conditioned on text, geometry, and image
-exemplars. The tracker inherits the SAM 2 transformer encoder-decoder
-architecture, supporting video segmentation and interactive refinement.
+#### Features
 
-## Image Results
+- **Video Upload**: Drag-and-drop or file browser
+- **Text Prompt Input**: Describe what to segment (e.g., "goat", "person", "car")
+- **Real-time Processing**: Progress bar shows frame-by-frame progress
+- **Output Video**: Downloadable alpha matte video
+- **Sample Frames Gallery**: Preview of extracted alpha mattes
 
-<div align="center">
-<table style="min-width: 80%; border: 2px solid #ddd; border-collapse: collapse">
-  <thead>
-    <tr>
-      <th rowspan="3" style="border-right: 2px solid #ddd; padding: 12px 20px">Model</th>
-      <th colspan="3" style="text-align: center; border-right: 2px solid #ddd; padding: 12px 20px">Instance Segmentation</th>
-      <th colspan="5" style="text-align: center; padding: 12px 20px">Box Detection</th>
-    </tr>
-    <tr>
-      <th colspan="2" style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">LVIS</th>
-      <th style="text-align: center; border-right: 2px solid #ddd; padding: 12px 20px">SA-Co/Gold</th>
-      <th colspan="2" style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">LVIS</th>
-      <th colspan="2" style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">COCO</th>
-      <th style="text-align: center; padding: 12px 20px">SA-Co/Gold</th>
-    </tr>
-    <tr>
-      <th style="text-align: center; padding: 12px 20px">cgF1</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">AP</th>
-      <th style="text-align: center; border-right: 2px solid #ddd; padding: 12px 20px">cgF1</th>
-      <th style="text-align: center; padding: 12px 20px">cgF1</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">AP</th>
-      <th style="text-align: center; padding: 12px 20px">AP</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">AP<sub>o</sub>
-</th>
-      <th style="text-align: center; padding: 12px 20px">cgF1</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">Human</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 2px solid #ddd; padding: 10px 20px">72.8</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; padding: 10px 20px">74.0</td>
-    </tr>
-    <tr>
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">OWLv2*</td>
-      <td style="text-align: center; padding: 10px 20px; color: #999">29.3</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px; color: #999">43.4</td>
-      <td style="text-align: center; border-right: 2px solid #ddd; padding: 10px 20px">24.6</td>
-      <td style="text-align: center; padding: 10px 20px; color: #999">30.2</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px; color: #999">45.5</td>
-      <td style="text-align: center; padding: 10px 20px">46.1</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">23.9</td>
-      <td style="text-align: center; padding: 10px 20px">24.5</td>
-    </tr>
-    <tr>
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">DINO-X</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">38.5</td>
-      <td style="text-align: center; border-right: 2px solid #ddd; padding: 10px 20px">21.3</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">52.4</td>
-      <td style="text-align: center; padding: 10px 20px">56.0</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; padding: 10px 20px">22.5</td>
-    </tr>
-    <tr>
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">Gemini 2.5</td>
-      <td style="text-align: center; padding: 10px 20px">13.4</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 2px solid #ddd; padding: 10px 20px">13.0</td>
-      <td style="text-align: center; padding: 10px 20px">16.1</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; padding: 10px 20px">14.4</td>
-    </tr>
-    <tr style="border-top: 2px solid #b19c9cff">
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">SAM 3</td>
-      <td style="text-align: center; padding: 10px 20px">37.2</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">48.5</td>
-      <td style="text-align: center; border-right: 2px solid #ddd; padding: 10px 20px">54.1</td>
-      <td style="text-align: center; padding: 10px 20px">40.6</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">53.6</td>
-      <td style="text-align: center; padding: 10px 20px">56.4</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">55.7</td>
-      <td style="text-align: center; padding: 10px 20px">55.7</td>
-    </tr>
-  </tbody>
-</table>
+#### Implementation Challenges Solved
 
-<p style="text-align: center; margin-top: 10px; font-size: 0.9em; color: #ddd;">* Partially trained on LVIS, AP<sub>o</sub> refers to COCO-O accuracy</p>
+1. **Gradio API Compatibility**:
+   - Removed deprecated `type="filepath"` parameter from `gr.Video()`
+   - Moved `theme` parameter from `gr.Blocks()` to `demo.launch()`
+   - Fixed video file path handling for Gradio 6.2.0
 
-</div>
+2. **Video Codec Issues**:
+   - Implemented multiple codec fallbacks (XVID, MJPG, mp4v, X264)
+   - Added ffmpeg fallback when OpenCV codecs unavailable
+   - Saves frames as PNG sequence and uses ffmpeg to create video
 
-## Video Results
+3. **Gallery Display**:
+   - Changed from file paths to PIL Images for direct display
+   - Improved frame collection (every 30th frame, first 5, last 5)
+   - Added logging for debugging
 
-<div align="center">
-<table style="min-width: 80%; border: 2px solid #ddd; border-collapse: collapse">
-  <thead>
-    <tr>
-      <th rowspan="2" style="border-right: 2px solid #ddd; padding: 12px 20px">Model</th>
-      <th colspan="2" style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">SA-V test</th>
-      <th colspan="2" style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">YT-Temporal-1B test</th>
-      <th colspan="2" style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">SmartGlasses test</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">LVVIS test</th>
-      <th style="text-align: center; padding: 12px 20px">BURST test</th>
-    </tr>
-    <tr>
-      <th style="text-align: center; padding: 12px 20px">cgF1</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">pHOTA</th>
-      <th style="text-align: center; padding: 12px 20px">cgF1</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">pHOTA</th>
-      <th style="text-align: center; padding: 12px 20px">cgF1</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">pHOTA</th>
-      <th style="text-align: center; border-right: 1px solid #eee; padding: 12px 20px">mAP</th>
-      <th style="text-align: center; padding: 12px 20px">HOTA</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">Human</td>
-      <td style="text-align: center; padding: 10px 20px">53.1</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">70.5</td>
-      <td style="text-align: center; padding: 10px 20px">71.2</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">78.4</td>
-      <td style="text-align: center; padding: 10px 20px">58.5</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">72.3</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">-</td>
-      <td style="text-align: center; padding: 10px 20px">-</td>
-    </tr>
-    <tr style="border-top: 2px solid #b19c9cff">
-      <td style="border-right: 2px solid #ddd; padding: 10px 20px">SAM 3</td>
-      <td style="text-align: center; padding: 10px 20px">30.3</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">58.0</td>
-      <td style="text-align: center; padding: 10px 20px">50.8</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">69.9</td>
-      <td style="text-align: center; padding: 10px 20px">36.4</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">63.6</td>
-      <td style="text-align: center; border-right: 1px solid #eee; padding: 10px 20px">36.3</td>
-      <td style="text-align: center; padding: 10px 20px">44.5</td>
-    </tr>
-  </tbody>
-</table>
-</div>
+4. **Port Conflicts**:
+   - Set `server_port=None` to auto-select available port
+   - Handles port 7860 conflicts gracefully
 
-## SA-Co Dataset
+### Step 6: Troubleshooting
 
-We release 2 image benchmarks, [SA-Co/Gold](scripts/eval/gold/README.md) and
-[SA-Co/Silver](scripts/eval/silver/README.md), and a video benchmark
-[SA-Co/VEval](scripts/eval/veval/README.md). The datasets contain images (or videos) with annotated noun phrases. Each image/video and noun phrase pair is annotated with instance masks and unique IDs of each object matching the phrase. Phrases that have no matching objects (negative prompts) have no masks, shown in red font in the figure. See the linked READMEs for more details on how to download and run evaluations on the datasets.
+#### Common Issues and Solutions
 
-* HuggingFace host: [SA-Co/Gold](https://huggingface.co/datasets/facebook/SACo-Gold), [SA-Co/Silver](https://huggingface.co/datasets/facebook/SACo-Silver) and [SA-Co/VEval](https://huggingface.co/datasets/facebook/SACo-VEval)
-* Roboflow host: [SA-Co/Gold](https://universe.roboflow.com/sa-co-gold), [SA-Co/Silver](https://universe.roboflow.com/sa-co-silver) and [SA-Co/VEval](https://universe.roboflow.com/sa-co-veval)
+**Issue**: `ModuleNotFoundError: No module named 'einops'`
+- **Solution**: `pip install einops`
 
-![SA-Co dataset](assets/sa_co_dataset.jpg?raw=true)
+**Issue**: `ModuleNotFoundError: No module named 'decord'`
+- **Solution**: `pip install decord`
 
-## Development
+**Issue**: `ModuleNotFoundError: No module named 'pycocotools'`
+- **Solution**: `pip install pycocotools`
 
-To set up the development environment:
+**Issue**: `ModuleNotFoundError: No module named 'psutil'`
+- **Solution**: `pip install psutil`
 
+**Issue**: `GatedRepoError: Cannot access gated repo`
+- **Solution**: Visit https://huggingface.co/facebook/sam3 and accept terms, then authenticate with `huggingface-cli login`
+
+**Issue**: `RuntimeError: PytorchStreamReader failed reading zip archive`
+- **Solution**: Checkpoint file is corrupted. Re-download from Hugging Face.
+
+**Issue**: `Could not find encoder for codec_id=27`
+- **Solution**: The script automatically falls back to ffmpeg. Ensure ffmpeg is installed: `apt-get install ffmpeg`
+
+**Issue**: Gallery images not displaying
+- **Solution**: Fixed in latest version - returns PIL Images directly instead of file paths
+
+**Issue**: Port 7860 already in use
+- **Solution**: Script auto-selects next available port. Check terminal output for actual port number.
+
+## File Descriptions
+
+### `extract_alpha_mattes.py`
+
+Command-line script for batch video processing.
+
+**Key Functions**:
+- `load_sam3_model()`: Loads and validates SAM3 model checkpoint
+- `masks_to_alpha()`: Converts SAM3 masks to 8-bit alpha mattes
+- `process_video_frames()`: Main processing loop for video frames
+
+**Usage**:
+```python
+# Edit configuration at top of file
+VIDEO_PATH = "path/to/video.mp4"
+TEXT_PROMPT = "object_name"
+OUTPUT_DIR = "output_directory"
+
+# Run
+python extract_alpha_mattes.py
+```
+
+### `gradio_app.py`
+
+Web interface built with Gradio for interactive video processing.
+
+**Key Features**:
+- Model caching (loads once, reuses for multiple videos)
+- Progress tracking with `gr.Progress()`
+- Sample frame gallery
+- Video output download
+- Error handling with user-friendly messages
+
+**Configuration**:
+```python
+CHECKPOINT_PATH = "/mnt/sfs/sourang/Sam3/checkpoints/sam3.pt"  # Update this
+```
+
+### `download_checkpoint.py`
+
+Helper script for downloading SAM3 checkpoint from Hugging Face.
+
+**Usage**:
 ```bash
-pip install -e ".[dev,train]"
+python download_checkpoint.py [output_directory]
 ```
 
-To format the code:
+**Requirements**:
+- Hugging Face authentication (`huggingface-cli login`)
+- Accepted access to gated repository
 
-```bash
-ufmt format .
-```
+## Technical Details
 
-## Contributing
+### Alpha Matte Format
 
-See [contributing](CONTRIBUTING.md) and the
-[code of conduct](CODE_OF_CONDUCT.md).
+- **Input**: SAM3 boolean masks (True/False per pixel)
+- **Output**: 8-bit grayscale PNG (0 = transparent, 255 = opaque)
+- **Processing**: Union of all detected instances per frame
+
+### Video Processing Pipeline
+
+1. Open video with OpenCV (`cv2.VideoCapture`)
+2. For each frame:
+   - Convert BGR → RGB → PIL Image
+   - Run SAM3 inference with text prompt
+   - Extract masks from inference state
+   - Convert masks to alpha matte
+   - Save as PNG (command-line) or write to video (Gradio)
+3. Create output video using OpenCV or ffmpeg
+
+### Model Architecture
+
+- **Model**: SAM3 Image Model (848M parameters)
+- **Processor**: `Sam3Processor` with 1008px resolution
+- **Device**: Auto-detects CUDA/CPU
+- **Mode**: Evaluation mode (no gradients)
+
+## Example Output
+
+After processing `goat.mp4` with prompt "goat":
+- Individual alpha matte PNGs: `frame_000000.png`, `frame_000001.png`, ...
+- Or alpha matte video: `alpha_matte_video.mp4`
+- Sample frames displayed in Gradio gallery
+
+## Performance Notes
+
+- **Processing Speed**: ~1-2 seconds per frame (depends on GPU)
+- **Memory**: ~4-6 GB GPU memory for model
+- **Video Length**: No hard limit, but longer videos take proportionally longer
+
+## Future Enhancements
+
+Potential improvements:
+- Batch frame processing for faster throughput
+- Support for multiple prompts per video
+- Per-instance alpha mattes (separate masks for each object)
+- Real-time video preview during processing
+- Export options (PNG sequence, video, or both)
 
 ## License
 
-This project is licensed under the SAM License - see the [LICENSE](LICENSE) file
-for details.
+This project uses SAM3, which is licensed under the SAM License. See the original SAM3 repository for details: https://github.com/facebookresearch/sam3
 
-## Acknowledgements
+## Acknowledgments
 
-We would like to thank the following people for their contributions to the SAM 3 project: Alex He, Alexander Kirillov,
-Alyssa Newcomb, Ana Paula Kirschner Mofarrej, Andrea Madotto, Andrew Westbury, Ashley Gabriel, Azita Shokpour,
-Ben Samples, Bernie Huang, Carleigh Wood, Ching-Feng Yeh, Christian Puhrsch, Claudette Ward, Daniel Bolya,
-Daniel Li, Facundo Figueroa, Fazila Vhora, George Orlin, Hanzi Mao, Helen Klein, Hu Xu, Ida Cheng, Jake Kinney,
-Jiale Zhi, Jo Sampaio, Joel Schlosser, Justin Johnson, Kai Brown, Karen Bergan, Karla Martucci, Kenny Lehmann,
-Maddie Mintz, Mallika Malhotra, Matt Ward, Michelle Chan, Michelle Restrepo, Miranda Hartley, Muhammad Maaz,
-Nisha Deo, Peter Park, Phillip Thomas, Raghu Nayani, Rene Martinez Doehner, Robbie Adkins, Ross Girshik, Sasha
-Mitts, Shashank Jain, Spencer Whitehead, Ty Toledano, Valentin Gabeur, Vincent Cho, Vivian Lee, William Ngan,
-Xuehai He, Yael Yungster, Ziqi Pang, Ziyi Dou, Zoe Quake.
+- Meta AI Research for SAM3
+- Hugging Face for model hosting
+- Gradio team for the web interface framework
 
-## Citing SAM 3
+## Contact
 
-If you use SAM 3 or the SA-Co dataset in your research, please use the following BibTeX entry.
-
-```bibtex
-@misc{carion2025sam3segmentconcepts,
-      title={SAM 3: Segment Anything with Concepts},
-      author={Nicolas Carion and Laura Gustafson and Yuan-Ting Hu and Shoubhik Debnath and Ronghang Hu and Didac Suris and Chaitanya Ryali and Kalyan Vasudev Alwala and Haitham Khedr and Andrew Huang and Jie Lei and Tengyu Ma and Baishan Guo and Arpit Kalla and Markus Marks and Joseph Greer and Meng Wang and Peize Sun and Roman Rädle and Triantafyllos Afouras and Effrosyni Mavroudi and Katherine Xu and Tsung-Han Wu and Yu Zhou and Liliane Momeni and Rishi Hazra and Shuangrui Ding and Sagar Vaze and Francois Porcher and Feng Li and Siyuan Li and Aishwarya Kamath and Ho Kei Cheng and Piotr Dollár and Nikhila Ravi and Kate Saenko and Pengchuan Zhang and Christoph Feichtenhofer},
-      year={2025},
-      eprint={2511.16719},
-      archivePrefix={arXiv},
-      primaryClass={cs.CV},
-      url={https://arxiv.org/abs/2511.16719},
-}
-```
+For issues or questions, please open an issue on the GitHub repository.
